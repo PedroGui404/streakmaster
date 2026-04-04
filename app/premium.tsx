@@ -29,7 +29,7 @@ export default function PremiumScreen() {
 
       <View style={styles.benefitsCard}>
         <Text style={styles.sectionTitle}>Beneficios Pro</Text>
-        <Text style={styles.benefitItem}>- Objetivos ilimitados</Text>
+        <Text style={styles.benefitItem}>- Objetivos ilimitados (gratis: ate 2)</Text>
         <Text style={styles.benefitItem}>- Icones exclusivos</Text>
       </View>
 

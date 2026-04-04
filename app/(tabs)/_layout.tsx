@@ -1,10 +1,10 @@
 import React from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Tabs } from 'expo-router';
-import { Image, Text, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
+import { HeaderProfile } from '@/src/components/header-profile';
 
 // You can explore the built-in icon families and icons on the web at https://icons.expo.fyi/
 function TabBarIcon(props: {
@@ -29,19 +29,15 @@ export default function TabLayout() {
           title: 'StreakMaster',
           tabBarLabel: 'Home',
           tabBarIcon: ({ color }) => <TabBarIcon name="home" color={color} />,
-          headerRight: () => {
-            return (
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 14 }}>
-                <Image
-                  source={{ uri: 'https://i.pravatar.cc/100?img=12' }}
-                  style={{ width: 32, height: 32, borderRadius: 16, marginRight: 8 }}
-                />
-                <Text style={{ color: Colors[colorScheme ?? 'light'].text, fontWeight: '600' }}>
-                  Pedro
-                </Text>
-              </View>
-            );
-          },
+          headerRight: () => <HeaderProfile />,
+        }}
+      />
+      <Tabs.Screen
+        name="community"
+        options={{
+          title: 'Comunidade',
+          tabBarLabel: 'Comunidade',
+          tabBarIcon: ({ color }) => <TabBarIcon name="users" color={color} />,
         }}
       />
       <Tabs.Screen
