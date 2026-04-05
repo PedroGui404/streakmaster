@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,9 +12,14 @@ import {
   View,
 } from "react-native";
 import { Calendar, type DateData } from "react-native-calendars";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import LottieView from "lottie-react-native";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
+import {
+  GamificationFlameIcon as Flame,
+  GamificationStarIcon as Star,
+} from "@/src/components/gamification-lucide-icons";
 
 import { classifyHabitObjective } from "@/src/services/ai";
 import {
@@ -32,11 +38,10 @@ import {
   CheckStatusIcon,
   FailStatusIcon,
 } from "@/src/components/status-icons";
-import { useGamification } from "@/src/hooks/useGamification";
-
-function getTodayDateString() {
-  return new Date().toISOString().split("T")[0];
-}
+import {
+  getCalendarTodayString,
+  useGamification,
+} from "@/src/hooks/useGamification";
 
 function formatDatePtBr(dateString: string) {
   const [y, m, d] = dateString.split("-").map(Number);
@@ -45,6 +50,20 @@ function formatDatePtBr(dateString: string) {
   }
   return new Date(y, m - 1, d).toLocaleDateString("pt-BR");
 }
+
+const calendarTheme = {
+  backgroundColor: "#ffffff",
+  calendarBackground: "#ffffff",
+  textSectionTitleColor: "#64748b",
+  monthTextColor: "#1f2937",
+  textMonthFontSize: 15,
+  textDayFontSize: 12,
+  textDayHeaderFontSize: 10,
+  arrowColor: "#475569",
+  todayTextColor: "#2563eb",
+  dayTextColor: "#1f2937",
+  textDisabledColor: "#cbd5e1",
+};
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -109,15 +128,29 @@ export default function HomeScreen() {
   );
   const gamification = useGamification(selectedObjective?.checkedDates);
 
+  const streakFlameColor = useMemo(() => {
+    const s = gamification.currentStreak;
+    if (s === 0) {
+      return "#94A3B8";
+    }
+    if (s > 3) {
+      return "#FF5A1F";
+    }
+    return "#F59E0B";
+  }, [gamification.currentStreak]);
+
+  const xpProgressPercent = Math.round(
+    Math.max(0, Math.min(100, gamification.levelProgress * 100)),
+  );
+
   const handleDayPress = (day: DateData) => {
     if (!selectedObjective) {
       return;
     }
 
     const selectedDay = day.dateString;
-    const today = getTodayDateString();
+    const today = getCalendarTodayString();
 
-    // Future dates are not interactive for completion tracking.
     if (selectedDay > today) {
       return;
     }
@@ -125,6 +158,10 @@ export default function HomeScreen() {
     const status = selectedObjective.checkedDates[selectedDay];
     if (status === "concluido" && selectedDay < today) {
       setReadonlyRecordDate(selectedDay);
+      return;
+    }
+
+    if (selectedDay !== today) {
       return;
     }
 
@@ -156,6 +193,13 @@ export default function HomeScreen() {
       return;
     }
 
+    const today = getCalendarTodayString();
+    if (pendingDate !== today) {
+      setIsStatusModalVisible(false);
+      setPendingDate(null);
+      return;
+    }
+
     if (status === "concluido") {
       setIsStatusModalVisible(false);
       setJournalDraft("");
@@ -181,6 +225,13 @@ export default function HomeScreen() {
   const saveJournalRecord = async () => {
     if (!selectedObjective || !pendingDate) {
       setIsJournalModalVisible(false);
+      return;
+    }
+
+    const today = getCalendarTodayString();
+    if (pendingDate !== today) {
+      setIsJournalModalVisible(false);
+      setPendingDate(null);
       return;
     }
 
@@ -324,48 +375,122 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.gamificationCard}>
-        <View style={styles.gamificationTopRow}>
-          <Text style={styles.streakText}>🔥 Streak atual: {gamification.currentStreak} dias</Text>
-          <Text style={styles.levelBadge}>Nivel {gamification.level}</Text>
-        </View>
-        <Text style={styles.xpText}>
-          XP Total: {gamification.xpTotal} | Progresso: {gamification.xpInCurrentLevel}/{gamification.xpRangeCurrentLevel}
-        </Text>
-        <View style={styles.progressTrack}>
-          <View
-            style={[
-              styles.progressFill,
-              { width: `${Math.round(gamification.levelProgress * 100)}%` },
-            ]}
-          />
-        </View>
-      </View>
+      <ScrollView
+        style={styles.mainScroll}
+        contentContainerStyle={styles.mainScrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+      >
+        <View style={styles.gamificationCardOuter}>
+          <LinearGradient
+            colors={["#2d3a4f", "#1a2332", "#0f1419"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.gamificationCardGradient}
+          >
+            <View style={styles.gamificationHeaderRow}>
+              <View style={styles.gamificationLevelBlock}>
+                <View style={styles.gamificationStarWrap}>
+                  <Star
+                    size={22}
+                    color="#FBBF24"
+                    fill="#FBBF24"
+                    strokeWidth={1.5}
+                  />
+                </View>
+                <View style={styles.gamificationLevelTextCol}>
+                  <Text style={styles.gamificationLevelCaption}>Nivel</Text>
+                  <Text style={styles.gamificationLevelNumber}>
+                    {gamification.level}
+                  </Text>
+                </View>
+              </View>
 
-      <View style={styles.calendarWrapper}>
-        <Calendar
-          current={new Date().toISOString().slice(0, 10)}
-          enableSwipeMonths
-          dayComponent={({ date }) => {
+              <View style={styles.gamificationStreakBlock}>
+                <Flame
+                  size={20}
+                  color={streakFlameColor}
+                  fill={
+                    gamification.currentStreak > 0
+                      ? streakFlameColor
+                      : "transparent"
+                  }
+                  strokeWidth={gamification.currentStreak === 0 ? 2.1 : 1.65}
+                />
+                <View style={styles.gamificationStreakTextCol}>
+                  <Text style={styles.gamificationStreakCaption}>Ofensiva</Text>
+                  <Text style={styles.gamificationStreakValue}>
+                    {gamification.currentStreak}{" "}
+                    {gamification.currentStreak === 1 ? "dia" : "dias"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.gamificationXpSection}>
+              <View style={styles.gamificationXpLabels}>
+                <Text style={styles.gamificationXpLabel}>XP no nivel</Text>
+                <Text style={styles.gamificationXpFraction}>
+                  {gamification.xpCurrent} / {gamification.xpMaxForLevel}
+                </Text>
+              </View>
+              <View style={styles.gamificationProgressTrack}>
+                <LinearGradient
+                  colors={["#34D399", "#10B981", "#059669"]}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={[
+                    styles.gamificationProgressFill,
+                    {
+                      width: `${xpProgressPercent}%`,
+                      minWidth: xpProgressPercent > 0 ? 4 : 0,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.gamificationTotalXpMuted}>
+                Total: {gamification.totalXp} XP
+              </Text>
+            </View>
+          </LinearGradient>
+        </View>
+
+        <View style={styles.calendarWrapper}>
+          <Calendar
+            current={getCalendarTodayString()}
+            enableSwipeMonths
+            theme={calendarTheme}
+            dayComponent={({ date }) => {
             if (!date) {
               return <View style={styles.dayContainer} />;
             }
 
             const status = selectedObjective?.checkedDates?.[date.dateString];
-            const isFuture = date.dateString > getTodayDateString();
+            const todayStr = getCalendarTodayString();
+            const isFuture = date.dateString > todayStr;
+            const isToday = date.dateString === todayStr;
+            const canOpenReadonlyPast =
+              status === "concluido" && date.dateString < todayStr;
+            const pressable = isFuture ? false : isToday || canOpenReadonlyPast;
 
             return (
               <Pressable
-                style={[styles.dayContainer, isFuture && styles.dayContainerFuture]}
+                disabled={!pressable}
+                style={[
+                  styles.dayContainer,
+                  isFuture && styles.dayContainerFuture,
+                  !pressable && styles.dayContainerDisabled,
+                ]}
                 onPress={() => {
                   handleDayPress(buildDateData(date));
                 }}
               >
                 <Text style={styles.dayText}>{date.day}</Text>
                 {status === "concluido" ? (
-                  <CheckStatusIcon />
+                  <CheckStatusIcon size={14} />
                 ) : status === "falho" ? (
-                  <FailStatusIcon />
+                  <FailStatusIcon size={14} />
                 ) : (
                   <View style={styles.iconPlaceholder} />
                 )}
@@ -461,6 +586,7 @@ export default function HomeScreen() {
           </Text>
         ) : null}
       </View>
+      </ScrollView>
 
       <Modal
         visible={isStatusModalVisible}
@@ -473,7 +599,7 @@ export default function HomeScreen() {
             <Text style={styles.modalTitle}>
               {selectedObjective
                 ? `Voce concluiu ${selectedObjective.name}${
-                    pendingDate && pendingDate !== getTodayDateString()
+                    pendingDate && pendingDate !== getCalendarTodayString()
                       ? ` em ${formatDatePtBr(pendingDate)}`
                       : " hoje"
                   }?`
@@ -754,77 +880,175 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#fff",
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-  },
-  gamificationCard: {
-    backgroundColor: "#111827",
-    borderRadius: 14,
+    paddingTop: 10,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 12,
+    paddingBottom: 8,
   },
-  gamificationTopRow: {
+  mainScroll: {
+    flex: 1,
+  },
+  mainScrollContent: {
+    paddingBottom: 28,
+  },
+  gamificationCardOuter: {
+    marginBottom: 10,
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.35,
+        shadowRadius: 16,
+      },
+      android: {
+        elevation: 10,
+      },
+      default: {},
+    }),
+  },
+  gamificationCardGradient: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  gamificationHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 6,
+    gap: 10,
   },
-  streakText: {
-    color: "#F9FAFB",
-    fontWeight: "700",
-    fontSize: 15,
-  },
-  levelBadge: {
-    color: "#111827",
-    backgroundColor: "#F59E0B",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    fontWeight: "700",
-    fontSize: 12,
-  },
-  xpText: {
-    color: "#E5E7EB",
-    fontSize: 12,
-    marginBottom: 8,
-  },
-  progressTrack: {
-    height: 10,
-    borderRadius: 999,
-    backgroundColor: "#374151",
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: "#22C55E",
-    borderRadius: 999,
-  },
-  calendarWrapper: {
+  gamificationLevelBlock: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
     flex: 1,
-    justifyContent: "center",
+    minWidth: 0,
   },
-  dayContainer: {
+  gamificationStreakBlock: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+    maxWidth: "46%",
+  },
+  gamificationStarWrap: {
     width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: "rgba(251, 191, 36, 0.12)",
     alignItems: "center",
     justifyContent: "center",
-    gap: 2,
-    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: "rgba(251, 191, 36, 0.25)",
+  },
+  gamificationLevelTextCol: {
+    flex: 1,
+  },
+  gamificationLevelCaption: {
+    color: "rgba(226, 232, 240, 0.75)",
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+    marginBottom: 1,
+  },
+  gamificationLevelNumber: {
+    color: "#F8FAFC",
+    fontSize: 22,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+    lineHeight: 26,
+  },
+  gamificationXpSection: {
+    gap: 5,
+  },
+  gamificationXpLabels: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  gamificationXpLabel: {
+    color: "rgba(226, 232, 240, 0.65)",
+    fontSize: 9,
+    fontWeight: "600",
+    letterSpacing: 0.35,
+    textTransform: "uppercase",
+    flex: 1,
+  },
+  gamificationXpFraction: {
+    color: "#E2E8F0",
+    fontSize: 11,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  gamificationProgressTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.06)",
+  },
+  gamificationProgressFill: {
+    height: "100%",
+    borderRadius: 999,
+  },
+  gamificationTotalXpMuted: {
+    color: "rgba(148, 163, 184, 0.9)",
+    fontSize: 10,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
+  gamificationStreakTextCol: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  gamificationStreakCaption: {
+    color: "rgba(226, 232, 240, 0.65)",
+    fontSize: 9,
+    fontWeight: "600",
+    letterSpacing: 0.35,
+    textTransform: "uppercase",
+    marginBottom: 1,
+  },
+  gamificationStreakValue: {
+    color: "#F1F5F9",
+    fontSize: 13,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  calendarWrapper: {
+    alignSelf: "stretch",
+    marginBottom: 4,
+  },
+  dayContainer: {
+    width: 30,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 1,
+    paddingVertical: 1,
   },
   dayContainerFuture: {
     opacity: 0.45,
   },
+  dayContainerDisabled: {
+    opacity: 0.5,
+  },
   dayText: {
-    fontSize: 13,
+    fontSize: 12,
     color: "#1f2937",
   },
   iconPlaceholder: {
-    width: 18,
-    height: 18,
+    width: 14,
+    height: 14,
   },
   objectivesSection: {
-    marginTop: 16,
+    marginTop: 10,
+    paddingTop: 4,
   },
   objectivesHeader: {
     flexDirection: "row",

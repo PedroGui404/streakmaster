@@ -2,94 +2,168 @@ import { useMemo } from "react";
 
 import type { ObjectiveDateStatus } from "@/src/services/storage";
 
-type UseGamificationResult = {
-  currentStreak: number;
-  xpTotal: number;
+/** Data local YYYY-MM-DD (alinhada ao calendário do dispositivo). */
+export function getCalendarTodayString(): string {
+  const n = new Date();
+  const y = n.getFullYear();
+  const m = String(n.getMonth() + 1).padStart(2, "0");
+  const d = String(n.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function addCalendarDays(dateString: string, delta: number): string {
+  const [y, mo, da] = dateString.split("-").map(Number);
+  const date = new Date(y, mo - 1, da);
+  date.setDate(date.getDate() + delta);
+  const yy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
+function getPreviousDateString(dateString: string): string {
+  return addCalendarDays(dateString, -1);
+}
+
+/**
+ * Bônus por ofensiva: +2 por dia consecutivo após o 1.º, máx. +20 (a partir do 10.º dia).
+ * Streak 1 → 0 | 5 → +8 | 10+ → +20
+ */
+export function streakBonusXp(streakLength: number): number {
+  if (streakLength <= 1) {
+    return 0;
+  }
+  if (streakLength >= 10) {
+    return 20;
+  }
+  return (streakLength - 1) * 2;
+}
+
+export function xpForConcluidoDay(streakLength: number): number {
+  return 10 + streakBonusXp(streakLength);
+}
+
+export type GamificationHistoryEntry = {
+  date: string;
+  status: ObjectiveDateStatus;
+  /** XP ganho nesse dia (0 em falho). */
+  xpEarned: number;
+};
+
+export type UseGamificationResult = {
+  /** Nível atual (começa em 1). */
   level: number;
-  levelMinXp: number;
-  levelMaxXp: number;
-  xpInCurrentLevel: number;
-  xpRangeCurrentLevel: number;
+  /** XP acumulado dentro do nível atual (0 até xpMaxForLevel exclusivo). */
+  xpCurrent: number;
+  /** XP necessário para passar ao próximo nível = nível atual × 150. */
+  xpMaxForLevel: number;
+  /** Soma de todo o XP ganho com check-ins (concluído). */
+  totalXp: number;
+  /** Dias consecutivos concluídos terminando hoje (ofensiva). */
+  currentStreak: number;
+  /** Histórico cronológico de check-ins com XP por dia. */
+  checkInHistory: GamificationHistoryEntry[];
+  /** 0–1 para barra de progresso no nível. */
   levelProgress: number;
 };
 
-type LevelRange = {
+type LevelState = {
   level: number;
-  minXp: number;
-  maxXp: number;
+  xpInLevel: number;
+  xpForNext: number;
 };
 
-function getTodayDateString() {
-  return new Date().toISOString().split("T")[0];
+/**
+ * Curva: para sair do nível L são necessários L × 150 XP (acumulados neste nível).
+ */
+function levelFromTotalXp(totalXp: number): LevelState {
+  let level = 1;
+  let remaining = totalXp;
+
+  while (remaining >= level * 150) {
+    remaining -= level * 150;
+    level += 1;
+  }
+
+  return {
+    level,
+    xpInLevel: remaining,
+    xpForNext: level * 150,
+  };
 }
 
-function getPreviousDateString(dateString: string) {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  date.setDate(date.getDate() - 1);
-  return date.toISOString().split("T")[0];
+function computeCurrentStreak(
+  checkedDates: Record<string, ObjectiveDateStatus>,
+  today: string,
+): number {
+  let streak = 0;
+  let cursor = today;
+
+  while (checkedDates[cursor] === "concluido") {
+    streak += 1;
+    cursor = getPreviousDateString(cursor);
+  }
+
+  return streak;
 }
 
-function getLevelRange(xpTotal: number): LevelRange {
-  if (xpTotal <= 100) {
-    return { level: 1, minXp: 0, maxXp: 100 };
+function buildHistoryAndTotalXp(
+  checkedDates: Record<string, ObjectiveDateStatus>,
+): { totalXp: number; checkInHistory: GamificationHistoryEntry[] } {
+  const entries = Object.entries(checkedDates).filter(
+    ([, s]) => s === "concluido" || s === "falho",
+  );
+  entries.sort(([a], [b]) => a.localeCompare(b));
+
+  let streak = 0;
+  let lastConcluidoDate: string | null = null;
+  let totalXp = 0;
+  const checkInHistory: GamificationHistoryEntry[] = [];
+
+  for (const [date, status] of entries) {
+    if (status === "falho") {
+      streak = 0;
+      lastConcluidoDate = null;
+      checkInHistory.push({ date, status, xpEarned: 0 });
+      continue;
+    }
+
+    if (lastConcluidoDate && addCalendarDays(lastConcluidoDate, 1) === date) {
+      streak += 1;
+    } else {
+      streak = 1;
+    }
+
+    lastConcluidoDate = date;
+    const xpEarned = xpForConcluidoDay(streak);
+    totalXp += xpEarned;
+    checkInHistory.push({ date, status: "concluido", xpEarned });
   }
 
-  if (xpTotal <= 300) {
-    return { level: 2, minXp: 101, maxXp: 300 };
-  }
-
-  if (xpTotal <= 600) {
-    return { level: 3, minXp: 301, maxXp: 600 };
-  }
-
-  const extraXp = xpTotal - 600;
-  const block = Math.floor(extraXp / 300);
-  const level = 4 + block;
-  const minXp = 601 + block * 300;
-  const maxXp = minXp + 299;
-
-  return { level, minXp, maxXp };
+  return { totalXp, checkInHistory };
 }
 
 export function useGamification(
   checkedDates: Record<string, ObjectiveDateStatus> | undefined,
 ): UseGamificationResult {
   return useMemo(() => {
-    const safeCheckedDates = checkedDates ?? {};
-    const statuses = Object.values(safeCheckedDates);
+    const safe = checkedDates ?? {};
+    const today = getCalendarTodayString();
 
-    const concludedCount = statuses.filter(
-      (status) => status === "concluido",
-    ).length;
-    const failedCount = statuses.filter((status) => status === "falho").length;
+    const { totalXp, checkInHistory } = buildHistoryAndTotalXp(safe);
+    const { level, xpInLevel, xpForNext } = levelFromTotalXp(totalXp);
+    const currentStreak = computeCurrentStreak(safe, today);
 
-    const xpTotal = concludedCount * 10 - failedCount * 5;
-
-    let currentStreak = 0;
-    let cursor = getTodayDateString();
-
-    while (safeCheckedDates[cursor] === "concluido") {
-      currentStreak += 1;
-      cursor = getPreviousDateString(cursor);
-    }
-
-    const levelRange = getLevelRange(xpTotal);
-    const xpRangeCurrentLevel = levelRange.maxXp - levelRange.minXp + 1;
-    const xpInCurrentLevel = Math.max(0, xpTotal - levelRange.minXp + 1);
-    const levelProgress = Math.max(
-      0,
-      Math.min(1, xpInCurrentLevel / xpRangeCurrentLevel),
-    );
+    const levelProgress =
+      xpForNext > 0 ? Math.max(0, Math.min(1, xpInLevel / xpForNext)) : 0;
 
     return {
+      level,
+      xpCurrent: xpInLevel,
+      xpMaxForLevel: xpForNext,
+      totalXp,
       currentStreak,
-      xpTotal,
-      level: levelRange.level,
-      levelMinXp: levelRange.minXp,
-      levelMaxXp: levelRange.maxXp,
-      xpInCurrentLevel,
-      xpRangeCurrentLevel,
+      checkInHistory,
       levelProgress,
     };
   }, [checkedDates]);
