@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+
+import { getProfileImageSource } from "@/src/utils/profile-image";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 
 export type CommunityFeedPost = {
@@ -16,9 +18,15 @@ export type CommunityFeedPost = {
 type Props = {
   post: CommunityFeedPost;
   categoryTint: string;
+  /** Remove margens laterais fixas (ex.: ecrã de perfil). */
+  noOuterMargin?: boolean;
 };
 
-export function CommunityPostCard({ post, categoryTint }: Props) {
+export function CommunityPostCard({
+  post,
+  categoryTint,
+  noOuterMargin = false,
+}: Props) {
   const [likes, setLikes] = useState(post.initialLikes);
   const [liked, setLiked] = useState(false);
 
@@ -38,16 +46,9 @@ export function CommunityPostCard({ post, categoryTint }: Props) {
   }, []);
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, noOuterMargin && styles.cardFlush]}>
       <View style={styles.row}>
-        <Image
-          source={
-            post.avatarUri
-              ? { uri: post.avatarUri }
-              : require("../../assets/images/icon.png")
-          }
-          style={styles.avatar}
-        />
+        <Image source={getProfileImageSource(post.avatarUri)} style={styles.avatar} />
         <View style={styles.main}>
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>
@@ -110,6 +111,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 6,
     elevation: 2,
+  },
+  cardFlush: {
+    marginHorizontal: 0,
   },
   row: {
     flexDirection: "row",

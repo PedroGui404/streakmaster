@@ -64,6 +64,16 @@ function ThemedNavigation() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
           <Stack.Screen name="premium" options={{ presentation: 'modal', title: 'Planos Pro' }} />
+          <Stack.Screen
+            name="profile"
+            options={{
+              title: 'Perfil',
+              headerStyle: { backgroundColor: '#0f172a' },
+              headerTintColor: '#f8fafc',
+              headerTitleStyle: { fontWeight: '800', color: '#f8fafc' },
+              headerShadowVisible: false,
+            }}
+          />
         </Stack>
       </ThemeProvider>
   );

@@ -143,6 +143,23 @@ function buildHistoryAndTotalXp(
   return { totalXp, checkInHistory };
 }
 
+function getObjectiveTotalXp(
+  checkedDates: Record<string, ObjectiveDateStatus>,
+): number {
+  return buildHistoryAndTotalXp(checkedDates).totalXp;
+}
+
+/** Nível (1+) a partir da soma de XP de todos os objetivos. */
+export function getCombinedLevelFromObjectives(
+  objectives: { checkedDates: Record<string, ObjectiveDateStatus> }[],
+): number {
+  let sum = 0;
+  for (const o of objectives) {
+    sum += getObjectiveTotalXp(o.checkedDates);
+  }
+  return levelFromTotalXp(sum).level;
+}
+
 export function useGamification(
   checkedDates: Record<string, ObjectiveDateStatus> | undefined,
 ): UseGamificationResult {
